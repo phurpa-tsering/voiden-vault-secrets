@@ -21,6 +21,8 @@ export interface ServiceDeps {
   fetch: FetchLike;
   exec: ExecLike;
   now?: () => number;
+  /** Voiden's own environment (CI): last-resort source for fields that name an env variable. */
+  processEnv?: Readonly<Record<string, string | undefined>>;
   onStatus?: (id: ProviderId, status: ProviderStatus) => void;
 }
 
@@ -50,6 +52,8 @@ export function createSecretsService(deps: ServiceDeps) {
     for (const field of info.fields) {
       const fromEnv = field.env && env[field.env];
       if (fromEnv) config[field.key] = fromEnv;
+      // Last resort, e.g. CI: the process environment (OP_SERVICE_ACCOUNT_TOKEN, AWS_ACCESS_KEY_ID, …).
+      if (!config[field.key] && field.env && deps.processEnv?.[field.env]) config[field.key] = deps.processEnv[field.env]!;
       if (!config[field.key] && field.default) config[field.key] = field.default;
     }
 

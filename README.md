@@ -16,6 +16,9 @@ Voiden reads each secret when you send the request. The value never reaches your
 | [Infisical](#infisical) | `{{infisical.NAME}}` | Infisical API (cloud or self-hosted) |
 | [Bitwarden](#bitwarden) | `{{bitwarden.Item#field}}` | `bw serve`, the Bitwarden CLI's local API |
 | [KeePassXC](#keepassxc) | `{{keepass.Group/Entry#attr}}` | `keepassxc-cli` and your `.kdbx` file |
+| [OS keychain](#os-keychain) | `{{keychain.service#account}}` | macOS Keychain, Windows Credential Manager, Linux Secret Service |
+| [1Password](#1password) | `{{op.vault/item/field}}` | the 1Password CLI (`op`) |
+| [AWS Secrets Manager](#aws-secrets-manager) | `{{aws.name#field}}` | signed API calls, or the `aws` CLI |
 
 > **Requires a Voiden version with the plugin variable provider API** (`env.registerVariableProvider`). On older versions the plugin still loads, but references stay unresolved and the settings page shows a warning.
 
@@ -126,6 +129,52 @@ Install [KeePassXC](https://keepassxc.org/), which ships `keepassxc-cli`. Choose
 
 The database password is passed to `keepassxc-cli` on stdin, never on the command line. Each uncached read opens the database, which takes about a second with a strong KDF, so leave caching on.
 
+### OS keychain
+
+Reads an entry from the keychain your operating system already has. Nothing to configure; nothing is stored by this plugin.
+
+| Reference | Reads |
+|---|---|
+| `{{keychain.my-api}}` | the password of the entry whose service is `my-api` |
+| `{{keychain.my-api#alice}}` | the same, for account `alice` |
+
+Add an entry first:
+
+- **macOS:** `security add-generic-password -s my-api -a alice -w` (or Keychain Access: name = service). When macOS asks, choose **Always Allow**.
+- **Windows:** add a generic credential in Credential Manager. Its network address is the service; the account is checked against the user name.
+- **Linux:** `secret-tool store --label=my-api service my-api account alice` (needs `libsecret-tools`).
+
+It uses each system's own tool (`security`, PowerShell, `secret-tool`), so there is nothing native to install. The secret browser is empty for the keychain: listing it would prompt for every entry, so type references by hand.
+
+### 1Password
+
+Install the [1Password CLI](https://developer.1password.com/docs/cli/get-started/) (`op`). Then pick how it signs in:
+
+- **Desktop app (local use):** turn on **Settings → Developer → Integrate with 1Password CLI**. Leave the plugin's fields empty.
+- **Service account (CI):** set a service account token here or `OP_SERVICE_ACCOUNT_TOKEN` in the environment.
+- **Connect server:** set the server address and token (`OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`).
+
+| Reference | Reads |
+|---|---|
+| `{{op.Private/GitHub/token}}` | field `token` of item `GitHub` in vault `Private` |
+| `{{op.Dev/Stripe/api/secret_key}}` | field `secret_key` in section `api` of item `Stripe` |
+
+Credentials go to `op` through its environment, never the command line.
+
+### AWS Secrets Manager
+
+Choose how to authenticate:
+
+- **Access keys:** region, access key id and secret (and a session token for temporary credentials). Calls are signed directly, so no AWS CLI is needed.
+- **AWS CLI profile:** uses `aws secretsmanager`, so SSO, assumed roles and credential helpers work. Run `aws sso login` first.
+
+| Reference | Reads |
+|---|---|
+| `{{aws.prod/api-token}}` | the text of secret `prod/api-token` |
+| `{{aws.prod/db#password}}` | key `password` of the JSON secret `prod/db` |
+
+The identity needs `secretsmanager:GetSecretValue` on the secrets you use, and `secretsmanager:ListSecrets` for **Test connection** and **Browse**. Binary secrets are not supported.
+
 ## Use secrets in requests
 
 Type a reference anywhere you'd use a variable: URL, headers, query, body. Secret references are highlighted in amber ①, so you can tell them apart from environment variables.
@@ -153,8 +202,12 @@ Variables in the **active Voiden environment** override the saved settings:
 | Infisical | `INFISICAL_API_URL`, `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`, `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`, `INFISICAL_TOKEN`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`, `INFISICAL_SECRET_PATH` |
 | Bitwarden | `BW_SERVE_URL` |
 | KeePassXC | `KEEPASS_PASSWORD` |
+| 1Password | `OP_SERVICE_ACCOUNT_TOKEN`, `OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`, `OP_ACCOUNT` |
+| AWS Secrets Manager | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE` |
 
 For example, `staging` can read from a different Vault, Doppler config or Infisical environment than `dev`. Keep credentials in a **private** environment, never a public one, because public environments are committed to Git.
+
+If a setting is neither saved nor set in the Voiden environment, the same variable is read from the environment Voiden was started with. That is how a CI job passes credentials without saving anything.
 
 **Test connection** and **Browse secrets** use the settings page's values, not environment overrides.
 

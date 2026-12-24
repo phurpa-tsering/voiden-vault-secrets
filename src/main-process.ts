@@ -16,18 +16,11 @@
 
 import type { ElectronExtensionContext, ElectronPlugin } from '@voiden/sdk/electron';
 import { BrowserWindow, dialog } from 'electron';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { isProviderId, PROVIDERS, providerInfo, type ProviderId } from './catalog';
 import { createConfigStore } from './configStore';
 import { execFile } from './exec';
 import type { FetchLike } from './http';
-import { bitwardenProvider } from './providers/bitwarden';
-import { dopplerProvider } from './providers/doppler';
-import { createInfisicalProvider } from './providers/infisical';
-import { createKeepassProvider, keepassCliCandidates } from './providers/keepass';
-import { vaultProvider } from './providers/vault';
+import { createProviders } from './providers';
 import { createSecretsService } from './service';
 import type { BrowseResult, Draft, TestResult } from './types';
 
@@ -38,8 +31,6 @@ type EnvWithProviders = ElectronExtensionContext['env'] & {
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const errorCode = (error: unknown) => (error as { code?: string })?.code;
-
-const expandPath = (p: string) => path.resolve(p.trim().replace(/^~(?=$|[\\/])/, os.homedir()));
 
 function assertProvider(id: unknown): ProviderId {
   if (!isProviderId(id)) throw new Error(`Unknown secret provider "${String(id)}"`);
@@ -56,16 +47,8 @@ export default function createVaultSecretsMainPlugin(ctx: ElectronExtensionConte
         store,
         fetch: globalThis.fetch as unknown as FetchLike,
         exec: execFile,
-        providers: {
-          vault: vaultProvider,
-          doppler: dopplerProvider,
-          infisical: createInfisicalProvider(),
-          bitwarden: bitwardenProvider,
-          keepass: createKeepassProvider({
-            expandPath,
-            findCli: () => keepassCliCandidates(process.platform, process.env).find((p) => fs.existsSync(p)) ?? 'keepassxc-cli',
-          }),
-        },
+        processEnv: process.env,
+        providers: createProviders(),
         onStatus: (provider, status) => ctx.ipc.send('status', { provider, status }),
       });
 

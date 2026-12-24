@@ -7,6 +7,8 @@
 export interface SecretCache {
   get<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T>;
   clear(): void;
+  /** Entries currently held (for tests). */
+  size(): number;
 }
 
 export function createCache(now: () => number = Date.now): SecretCache {
@@ -14,8 +16,12 @@ export function createCache(now: () => number = Date.now): SecretCache {
 
   return {
     get<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
+      // Drop everything that has expired, so a secret never stays in memory past its time-to-live.
+      const t = now();
+      for (const [k, e] of entries) if (e.expiresAt <= t) entries.delete(k);
+
       const hit = entries.get(key);
-      if (hit && hit.expiresAt > now()) return hit.value as Promise<T>;
+      if (hit) return hit.value as Promise<T>;
 
       const value = load();
       if (ttlSeconds > 0) {
@@ -28,5 +34,6 @@ export function createCache(now: () => number = Date.now): SecretCache {
       return value;
     },
     clear: () => entries.clear(),
+    size: () => entries.size,
   };
 }
