@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-12-28",
+    "title": "1Password, AWS Secrets Manager and OS Keychain",
+    "description": "Three more places to read secrets from.",
+    "changes": {
+      "Added": [
+        "{{op.vault/item/field}} references from 1Password through the op CLI",
+        "{{aws.name}} and {{aws.name#key}} references from AWS Secrets Manager",
+        "{{keychain.service}} and {{keychain.service#account}} references from the macOS Keychain, Windows Credential Manager or Linux Secret Service"
+      ]
+    }
+  },
+  {
     "version": "1.1.1",
     "date": "2026-11-02",
     "title": "Settings Fields Show Again",
@@ -29,7 +42,7 @@
         "Per-provider status in the settings sidebar, updated by real requests"
       ],
       "Changed": [
-        "Redesigned settings page: provider sidebar, Connection / Browse secrets / How to use tabs, unsaved-changes tracking, \u2318S / Ctrl+S to save",
+        "Redesigned settings page: provider sidebar, Connection / Browse secrets / How to use tabs, unsaved-changes tracking, ⌘S / Ctrl+S to save",
         "Settings from 1.0.x (Vault address, token, cache) are migrated automatically"
       ]
     }
