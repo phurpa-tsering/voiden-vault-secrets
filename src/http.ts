@@ -11,7 +11,7 @@ export type FetchLike = (
 export type ExecLike = (
   file: string,
   args: string[],
-  options: { input?: string; timeoutMs?: number },
+  options: { input?: string; timeoutMs?: number; /** Extra environment variables for the process (secrets go here, never in args). */ env?: Record<string, string> },
 ) => Promise<{ code: number | null; stdout: string; stderr: string }>;
 
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -47,8 +47,9 @@ export async function requestJson(
   const headers: Record<string, string> = { Accept: 'application/json', ...init.headers };
   let body: string | undefined;
   if (init.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(init.body);
+    // A caller that signs the request passes the exact string and its own Content-Type.
+    if (!Object.keys(headers).some((h) => h.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
+    body = typeof init.body === 'string' ? init.body : JSON.stringify(init.body);
   }
 
   let response;

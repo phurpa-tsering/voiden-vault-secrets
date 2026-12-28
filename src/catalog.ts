@@ -5,7 +5,7 @@
  * fields) and the settings page (which renders its forms from it).
  */
 
-export type ProviderId = 'vault' | 'doppler' | 'infisical' | 'bitwarden' | 'keepass';
+export type ProviderId = 'vault' | 'doppler' | 'infisical' | 'bitwarden' | 'keepass' | 'keychain' | 'onepassword' | 'aws';
 
 export interface FieldSpec {
   key: string;
@@ -152,9 +152,9 @@ export const PROVIDERS: ProviderInfo[] = [
     pattern: '{{keepass.Group/Entry#attr}}',
     docsUrl: 'https://keepassxc.org/docs/KeePassXC_UserGuide#_command_line_tool',
     fields: [
-      { key: 'databasePath', label: 'Database file', type: 'path', required: true, placeholder: '~/Passwords.kdbx', extensions: ['kdbx'] },
+      { key: 'databasePath', label: 'Database file', type: 'path', required: true, env: 'KEEPASS_DATABASE', placeholder: '~/Passwords.kdbx', extensions: ['kdbx'] },
       { key: 'password', label: 'Database password', type: 'secret', env: 'KEEPASS_PASSWORD', hint: 'empty if you only use a key file' },
-      { key: 'keyFilePath', label: 'Key file', type: 'path', placeholder: 'optional', half: true },
+      { key: 'keyFilePath', label: 'Key file', type: 'path', env: 'KEEPASS_KEY_FILE', placeholder: 'optional', half: true },
       { key: 'cliPath', label: 'keepassxc-cli', type: 'path', placeholder: 'auto-detected', half: true },
     ],
     examples: [
@@ -164,6 +164,78 @@ export const PROVIDERS: ProviderInfo[] = [
     setup: [
       'Install KeePassXC; it ships the `keepassxc-cli` tool this uses.',
       'Choose your .kdbx file and enter its password and/or key file, then Save.',
+    ],
+  },
+  {
+    id: 'keychain',
+    namespace: 'keychain',
+    name: 'OS keychain',
+    tagline: 'macOS Keychain, Windows Credential Manager, Linux Secret Service',
+    pattern: '{{keychain.service#account}}',
+    docsUrl: 'https://github.com/phurpa-tsering/voiden-vault-secrets#os-keychain',
+    fields: [],
+    examples: [
+      { reference: '{{keychain.my-api}}', reads: 'the password of the entry whose service is my-api' },
+      { reference: '{{keychain.my-api#alice}}', reads: 'the same, for account alice' },
+    ],
+    setup: [
+      'macOS: add an entry with `security add-generic-password -s my-api -a alice -w`, or in Keychain Access (name = service, account = account). Choose "Always Allow" the first time Voiden asks.',
+      'Windows: add a generic credential in Credential Manager; the "Internet or network address" is the service. The account is checked against the user name.',
+      'Linux: store it with `secret-tool store --label=my-api service my-api account alice` (needs libsecret-tools).',
+    ],
+  },
+  {
+    id: 'onepassword',
+    namespace: 'op',
+    name: '1Password',
+    tagline: 'Through the 1Password CLI (op)',
+    pattern: '{{op.vault/item/field}}',
+    docsUrl: 'https://developer.1password.com/docs/cli/secret-references',
+    fields: [
+      { key: 'serviceAccountToken', label: 'Service account token', type: 'secret', env: 'OP_SERVICE_ACCOUNT_TOKEN', placeholder: 'ops_…', hint: 'for CI; leave empty to use the signed-in CLI or desktop app' },
+      { key: 'connectHost', label: 'Connect server', type: 'text', env: 'OP_CONNECT_HOST', placeholder: 'https://connect.example.com', hint: 'only with a Connect server', half: true },
+      { key: 'connectToken', label: 'Connect token', type: 'secret', env: 'OP_CONNECT_TOKEN', hint: 'only with a Connect server', half: true },
+      { key: 'account', label: 'Account', type: 'text', env: 'OP_ACCOUNT', placeholder: 'my.1password.com', hint: 'when you have several', half: true },
+      { key: 'cliPath', label: 'op CLI', type: 'path', placeholder: 'auto-detected', half: true },
+    ],
+    examples: [
+      { reference: '{{op.Private/GitHub/token}}', reads: 'field token of item GitHub in vault Private' },
+      { reference: '{{op.Dev/Stripe/api/secret_key}}', reads: 'field secret_key in section api of item Stripe' },
+    ],
+    setup: [
+      'Install the 1Password CLI: `brew install 1password-cli` (or see the 1Password docs).',
+      'Local use: turn on Settings → Developer → "Integrate with 1Password CLI" in the desktop app. CI: create a service account and set `OP_SERVICE_ACCOUNT_TOKEN`.',
+      'A Connect server needs both the server address and token.',
+    ],
+  },
+  {
+    id: 'aws',
+    namespace: 'aws',
+    name: 'AWS Secrets Manager',
+    tagline: 'Access keys or an AWS CLI profile',
+    pattern: '{{aws.name#field}}',
+    docsUrl: 'https://docs.aws.amazon.com/secretsmanager/latest/userguide/intro.html',
+    fields: [
+      {
+        key: 'authMethod', label: 'Authentication', type: 'select', default: 'keys',
+        options: [{ value: 'keys', label: 'Access keys' }, { value: 'profile', label: 'AWS CLI profile (SSO, roles)' }],
+      },
+      { key: 'region', label: 'Region', type: 'text', required: true, env: 'AWS_REGION', placeholder: 'us-east-1' },
+      { key: 'accessKeyId', label: 'Access key ID', type: 'text', required: true, env: 'AWS_ACCESS_KEY_ID', showIf: { key: 'authMethod', equals: 'keys' }, half: true },
+      { key: 'secretAccessKey', label: 'Secret access key', type: 'secret', required: true, env: 'AWS_SECRET_ACCESS_KEY', showIf: { key: 'authMethod', equals: 'keys' }, half: true },
+      { key: 'sessionToken', label: 'Session token', type: 'secret', env: 'AWS_SESSION_TOKEN', hint: 'temporary credentials only', showIf: { key: 'authMethod', equals: 'keys' } },
+      { key: 'endpoint', label: 'Endpoint', type: 'text', env: 'AWS_ENDPOINT_URL_SECRETS_MANAGER', placeholder: 'default', hint: 'LocalStack or a VPC endpoint' },
+      { key: 'profile', label: 'Profile', type: 'text', env: 'AWS_PROFILE', placeholder: 'default', hint: 'empty uses the default profile', showIf: { key: 'authMethod', equals: 'profile' }, half: true },
+      { key: 'cliPath', label: 'aws CLI', type: 'path', placeholder: 'auto-detected', showIf: { key: 'authMethod', equals: 'profile' }, half: true },
+    ],
+    examples: [
+      { reference: '{{aws.prod/api-token}}', reads: 'the whole text of secret prod/api-token' },
+      { reference: '{{aws.prod/db#password}}', reads: 'key password of the JSON secret prod/db' },
+    ],
+    setup: [
+      'Allow `secretsmanager:GetSecretValue` on the secrets you reference (and `secretsmanager:ListSecrets` for Test and Browse).',
+      'Enter a region and an access key, or pick the CLI profile if you sign in with `aws sso login`.',
+      'In CI set `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the environment.',
     ],
   },
 ];

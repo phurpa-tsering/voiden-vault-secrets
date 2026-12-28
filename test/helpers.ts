@@ -4,7 +4,10 @@ import type { ExecLike, FetchLike } from '../src/http';
 import { bitwardenProvider } from '../src/providers/bitwarden';
 import { dopplerProvider } from '../src/providers/doppler';
 import { createInfisicalProvider } from '../src/providers/infisical';
+import { createAwsProvider } from '../src/providers/aws';
 import { createKeepassProvider } from '../src/providers/keepass';
+import { createKeychainProvider } from '../src/providers/keychain';
+import { createOnePasswordProvider } from '../src/providers/onepassword';
 import { vaultProvider } from '../src/providers/vault';
 import { createSecretsService } from '../src/service';
 
@@ -24,6 +27,9 @@ export function setup(opts: {
   fetch?: FetchLike;
   exec?: ExecLike;
   ttl?: number;
+  platform?: NodeJS.Platform;
+  processEnv?: Record<string, string>;
+  now?: Date;
 }) {
   let time = 0;
   const settings = sanitizeSettings(opts.provider, opts.settings);
@@ -35,12 +41,16 @@ export function setup(opts: {
     fetch: opts.fetch ?? fakeFetch(() => undefined),
     exec: opts.exec ?? (async () => ({ code: 1, stdout: '', stderr: 'no exec in this test' })),
     now: () => time,
+    processEnv: opts.processEnv,
     providers: {
       vault: vaultProvider,
       doppler: dopplerProvider,
       infisical: createInfisicalProvider(() => time),
       bitwarden: bitwardenProvider,
       keepass: createKeepassProvider({ findCli: () => '/bin/keepassxc-cli', expandPath: (p) => p.replace(/^~/, '/home/me') }),
+      keychain: createKeychainProvider({ platform: opts.platform ?? 'darwin' }),
+      onepassword: createOnePasswordProvider({ findCli: () => '/bin/op', expandPath: (p) => p.replace(/^~/, '/home/me') }),
+      aws: createAwsProvider({ now: () => opts.now ?? new Date('2026-12-23T10:00:00Z'), findCli: () => '/bin/aws', expandPath: (p) => p.replace(/^~/, '/home/me') }),
     },
   });
   return {

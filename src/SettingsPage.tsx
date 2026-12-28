@@ -85,7 +85,7 @@ export function createSettingsPage(context: CorePluginContext) {
         .then((c: ConfigView) => {
           setConfig(c);
           // First visit: open the first provider that's set up.
-          if (!lastSelection.provider) setSelected(PROVIDERS.find((p) => isConfigured(c, p.id))?.id ?? 'vault');
+          if (!lastSelection.provider) setSelected(PROVIDERS.find((p) => p.fields.some((f) => f.required) && isConfigured(c, p.id))?.id ?? 'vault');
         })
         .catch((error) => setLoadError(errorText(error)));
 
